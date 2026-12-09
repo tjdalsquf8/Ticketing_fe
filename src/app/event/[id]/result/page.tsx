@@ -1,115 +1,145 @@
-import type { Metadata } from 'next';
-import Link from 'next/link';
+'use client';
 
-export const metadata: Metadata = { title: '예매 결과' };
+import Link from 'next/link';
+import { useEffect, useState, use } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { getEvent, type EventDetail } from '@/lib/events';
+import { ApiError } from '@/lib/errors';
 
 /* ──────────────────────────────────────────
-   예매 결과 화면 — 성공 / 실패
-   RESULT_STATE를 'success' | 'fail' 로 전환하여 확인
+   /event/[id]/result — 이벤트 결과
+   ─ book 페이지의 confirm 성공 후 이동. 쿼리:
+     ?seat=<label>&rank=<n>&elapsed=<ms>
    ────────────────────────────────────────── */
-const RESULT_STATE: 'success' | 'fail' = 'success';
 
-const TICKET = {
-  serial: '#TR-20260801-00017',
-  event:  '스타벅스 아메리카노 이벤트',
-  nickname: '스피드킹',
-  elapsed: '0.721s',
-  successAt: '2026.08.01 12:00:00.721',
-  expiresAt: '2027.08.01',
-};
+function formatMs(ms: number) {
+  return (ms / 1000).toFixed(3) + 's';
+}
 
-export default function EventResultPage() {
-  if (RESULT_STATE === 'fail') {
+export default function EventResultPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = use(params);
+  const sp = useSearchParams();
+
+  const seatLabel = sp.get('seat');
+  const rankRaw = sp.get('rank');
+  const elapsedRaw = sp.get('elapsed');
+
+  const rank = rankRaw ? Number(rankRaw) : null;
+  const elapsedMs = elapsedRaw ? Number(elapsedRaw) : null;
+
+  const [event, setEvent] = useState<EventDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getEvent(id).then(setEvent).catch((e: unknown) => {
+      if (e instanceof ApiError && e.code === 'EVENT_NOT_FOUND') return;
+      setError(e instanceof Error ? e.message : '이벤트를 불러올 수 없습니다.');
+    });
+  }, [id]);
+
+  const hasResult = seatLabel !== null && rank !== null && elapsedMs !== null;
+
+  // 이벤트 종료 후 URL 직접 접근 등 결과 데이터가 없는 케이스
+  if (!hasResult) {
     return (
-      <div className="max-w-md mx-auto px-4 py-16 flex flex-col items-center text-center gap-6">
-        <div className="w-14 h-14 rounded-full bg-danger-bg border border-danger-border flex items-center justify-center text-2xl">
-          ✕
-        </div>
-        <div className="space-y-2">
-          <h1 className="text-xl font-bold text-text">이번엔 아쉽게 실패했어요</h1>
-          <p className="text-sm text-text-secondary">
-            선착순 {100}명이 모두 채워졌습니다. 연습 모드로 다음을 준비해보세요.
-          </p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-3 w-full max-w-xs">
-          <Link href="/practice" className="btn btn-solid flex-1">연습 모드 가기</Link>
-          <Link href="/"         className="btn btn-neutral flex-1">다음 이벤트 보기</Link>
+      <div className="max-w-md mx-auto px-4 sm:px-6 py-16">
+        <div className="card p-8 text-center space-y-4">
+          <div className="space-y-2">
+            <h1 className="text-xl font-bold text-text">결과가 없습니다</h1>
+            <p className="text-sm text-text-secondary">
+              이벤트에 참여했다면 마이페이지에서 신청 내역을 확인할 수 있습니다.
+            </p>
+          </div>
+          <div className="flex gap-2 justify-center">
+            <Link href="/my" className="btn btn-outline">
+              마이페이지
+            </Link>
+            <Link href="/event" className="btn btn-solid">
+              이벤트 목록
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-10 space-y-6">
-
-      {/* 성공 헤더 */}
-      <div className="text-center space-y-2">
-        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-success-bg border border-success-border text-2xl mx-auto">
-          ✓
+    <div className="max-w-2xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      {/* 헤더 */}
+      <header className="text-center space-y-3">
+        <div className="mx-auto w-14 h-14 rounded-full flex items-center justify-center border bg-success-bg border-success-border">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="text-success-text"
+            aria-hidden="true"
+          >
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
         </div>
-        <h1 className="text-xl font-bold text-text">예매에 성공했어요!</h1>
-        <p className="text-sm text-text-secondary">
-          아래 티켓이 발급되었습니다. 10매 모으면 기프티콘으로 교환할 수 있어요.
-        </p>
-      </div>
-
-      {/* 티켓 카드 */}
-      <div className="card p-6 space-y-5">
-        {/* 티켓 헤더 */}
-        <div className="flex items-start justify-between">
-          <span className="badge badge-success">예매 성공</span>
-          <span className="text-xs text-text-tertiary font-mono-tabular">{TICKET.serial}</span>
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-text">예매에 성공했어요</h1>
+          {event && (
+            <p className="text-sm text-text-secondary">
+              {event.category} · {event.title}
+            </p>
+          )}
         </div>
+      </header>
 
-        {/* 이벤트명 */}
-        <div>
-          <p className="text-xs text-text-tertiary">이벤트</p>
-          <p className="text-base font-bold text-text mt-0.5">{TICKET.event}</p>
-        </div>
-
-        {/* 메타 정보 */}
-        <div className="grid grid-cols-2 gap-4 pt-4 border-t border-border">
+      {/* 내 성적 */}
+      <div className="card p-6 space-y-4">
+        <div className="grid grid-cols-2 gap-4">
           <div>
-            <p className="text-xs text-text-tertiary">닉네임</p>
-            <p className="text-sm font-semibold text-text mt-1">{TICKET.nickname}</p>
+            <p className="text-xs text-text-tertiary">내 순위</p>
+            <p className="mt-1 font-mono-tabular">
+              <strong className="text-3xl text-text">{rank}</strong>
+              <span className="text-sm text-text-secondary ml-1">위</span>
+            </p>
           </div>
           <div>
             <p className="text-xs text-text-tertiary">소요 시간</p>
-            <p className="text-sm font-bold text-primary font-mono-tabular mt-1">{TICKET.elapsed}</p>
-          </div>
-          <div>
-            <p className="text-xs text-text-tertiary">성공 일시</p>
-            <p className="text-sm text-text mt-1">{TICKET.successAt}</p>
-          </div>
-          <div>
-            <p className="text-xs text-text-tertiary">유효 기간</p>
-            <p className="text-sm text-text mt-1">{TICKET.expiresAt}</p>
+            <p className="mt-1 font-mono-tabular font-bold text-3xl text-primary">
+              {formatMs(elapsedMs!)}
+            </p>
           </div>
         </div>
 
-        {/* 워터마크 */}
-        <p className="text-xs text-text-tertiary text-center pt-1 border-t border-border">
-          본 티켓은 {TICKET.nickname}님 전용이며 양도 시 효력이 없습니다.
+        <div className="grid grid-cols-2 gap-4 pt-2 border-t border-border">
+          <div>
+            <p className="text-xs text-text-tertiary">좌석</p>
+            <p className="mt-1 font-mono-tabular font-semibold text-text">
+              {seatLabel}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {error && (
+        <p className="text-xs text-text-tertiary text-center">
+          이벤트 상세를 불러오지 못했습니다: {error}
         </p>
-      </div>
+      )}
 
-      {/* 로그인 유도 배너 (비로그인 시) */}
-      <div className="card p-4 bg-bg-subtle flex items-center justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold text-text">티켓을 영구 저장하려면 로그인하세요</p>
-          <p className="text-xs text-text-secondary mt-0.5">
-            비로그인 상태에서는 24시간 후 자동 삭제됩니다.
-          </p>
-        </div>
-        <button className="btn btn-solid btn-sm shrink-0">로그인</button>
+      {/* 액션 */}
+      <div className="flex gap-2">
+        <Link href="/ranking" className="btn btn-neutral flex-1">
+          리더보드
+        </Link>
+        <Link href="/event" className="btn btn-solid flex-1">
+          다음 이벤트
+        </Link>
       </div>
-
-      {/* 액션 버튼 */}
-      <div className="flex gap-3">
-        <button className="btn btn-neutral flex-1">티켓 다운로드</button>
-        <Link href="/" className="btn btn-outline flex-1">홈으로</Link>
-      </div>
-
     </div>
   );
 }

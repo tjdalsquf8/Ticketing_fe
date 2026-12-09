@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -40,5 +41,11 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# claude code (local settings only)
-.claude/settings.local.json
+# claude code
+.claude/
+CLAUDE.md
+
+# markdown 문서는 로컬 관리 (README·PR 템플릿 제외)
+*.md
+!README.md
+!.github/pull_request_template.md
